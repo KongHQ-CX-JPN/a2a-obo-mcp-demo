@@ -1,0 +1,55 @@
+{
+  "name": "Weather Agent",
+  "description": "天気予報を提供するAgent。天気予報MCPを利用して回答する。",
+  "version": "1.0.0",
+  "supportedInterfaces": [
+    {
+      "url": "__KONG_URL__/agents/weather",
+      "protocolBinding": "JSONRPC",
+      "protocolVersion": "1.0"
+    }
+  ],
+  "capabilities": {
+    "streaming": false,
+    "pushNotifications": false
+  },
+  "securitySchemes": {
+    "entra": {
+      "oauth2SecurityScheme": {
+        "description": "Entra ID 発行の利用者委任token（T1）。audienceはA2A Adapter API。",
+        "flows": {}
+      }
+    }
+  },
+  "securityRequirements": [
+    {
+      "schemes": {
+        "entra": {
+          "list": [
+            "weather.read"
+          ]
+        }
+      }
+    }
+  ],
+  "defaultInputModes": [
+    "text/plain"
+  ],
+  "defaultOutputModes": [
+    "text/plain"
+  ],
+  "skills": [
+    {
+      "id": "get-weather-forecast",
+      "name": "天気予報の取得",
+      "description": "指定した地域・日付の天気予報を回答する。",
+      "tags": [
+        "weather",
+        "forecast"
+      ],
+      "examples": [
+        "明日の東京の天気は？"
+      ]
+    }
+  ]
+}

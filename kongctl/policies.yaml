@@ -1,0 +1,293 @@
+# 共通のポリシー（回数制限、サイズ制限、緊急停止、相関 ID、OpenTelemetry、LLM の保護）。
+# 回数制限は、ローカルの Redis（redis:6379）。識別子は credential（利用者）。カウンターは Agent ごとの namespace で分け、Agent × 利用者の単位で数える。
+# 超えると 429。request-size-limiting を超えると 413。
+_defaults:
+  kongctl:
+    namespace: a2a-catalog-demo
+ai_gateway_policies:
+  - ai_gateway: !ref ai-gateway#id
+    ref: correlation-id
+    name: correlation-id
+    display_name: correlation-id
+    type: correlation-id
+    config:
+      header_name: X-Correlation-ID
+      generator: uuid
+      echo_downstream: true
+  # トレース・ログ・メトリクスは、Kong の opentelemetry だけで、OTel Collector に OTLP/HTTP で送る（Prometheus とログ系のプラグインは使わない）。
+  # span は、Kong の KONG_TRACING_INSTRUMENTATIONS（docker-compose.yaml.tmpl）が要る。
+  - ai_gateway: !ref ai-gateway#id
+    ref: opentelemetry
+    name: opentelemetry
+    display_name: opentelemetry
+    type: opentelemetry
+    config:
+      traces_endpoint: http://otel-collector:4318/v1/traces
+      logs_endpoint: http://otel-collector:4318/v1/logs
+      access_logs:
+        endpoint: http://otel-collector:4318/v1/logs
+      metrics:
+        endpoint: http://otel-collector:4318/v1/metrics
+        push_interval: 30
+        enable_request_metrics: true
+        enable_latency_metrics: true
+        enable_bandwidth_metrics: true
+        enable_upstream_health_metrics: true
+        enable_ai_metrics: true
+      resource_attributes:
+        service.name: kong-ai-gateway
+      sampling_rate: 1
+  - ai_gateway: !ref ai-gateway#id
+    ref: request-size-limiting
+    name: request-size-limiting
+    display_name: request-size-limiting
+    type: request-size-limiting
+    config:
+      allowed_payload_size: 64
+      size_unit: kilobytes
+      require_content_length: false
+  - ai_gateway: !ref ai-gateway#id
+    ref: request-size-limiting-llm
+    name: request-size-limiting-llm
+    display_name: request-size-limiting-llm
+    type: request-size-limiting
+    config:
+      allowed_payload_size: 256
+      size_unit: kilobytes
+      require_content_length: false
+  # /llm の上流に、追加のヘッダーを付ける（例: 社内ゲートウェイがモデルを選ぶヘッダー）。.env の LLM_EXTRA_HEADER（"名前:値"）
+  - ai_gateway: !ref ai-gateway#id
+    ref: llm-extra-header
+    name: llm-extra-header
+    display_name: llm-extra-header
+    type: request-transformer
+    global: false
+    config:
+      add:
+        headers:
+          - !env LLM_EXTRA_HEADER
+  - ai_gateway: !ref ai-gateway#id
+    ref: rate-limiting-agent-x
+    name: rate-limiting-agent-x
+    display_name: rate-limiting-agent-x
+    type: rate-limiting-advanced
+    config:
+      strategy: redis
+      identifier: credential
+      window_size: [60]
+      window_type: sliding
+      sync_rate: 0
+      namespace: rl-agent-x
+      limit: [10]
+      redis:
+        host: redis
+        port: 6379
+  - ai_gateway: !ref ai-gateway#id
+    ref: rate-limiting-agent-weather
+    name: rate-limiting-agent-weather
+    display_name: rate-limiting-agent-weather
+    type: rate-limiting-advanced
+    config:
+      strategy: redis
+      identifier: credential
+      window_size: [60]
+      window_type: sliding
+      sync_rate: 0
+      namespace: rl-agent-weather
+      limit: [20]
+      redis:
+        host: redis
+        port: 6379
+  - ai_gateway: !ref ai-gateway#id
+    ref: rate-limiting-agent-ipo
+    name: rate-limiting-agent-ipo
+    display_name: rate-limiting-agent-ipo
+    type: rate-limiting-advanced
+    config:
+      strategy: redis
+      identifier: credential
+      window_size: [60]
+      window_type: sliding
+      sync_rate: 0
+      namespace: rl-agent-ipo
+      limit: [20]
+      redis:
+        host: redis
+        port: 6379
+  - ai_gateway: !ref ai-gateway#id
+    ref: rate-limiting-agent-earnings
+    name: rate-limiting-agent-earnings
+    display_name: rate-limiting-agent-earnings
+    type: rate-limiting-advanced
+    config:
+      strategy: redis
+      identifier: credential
+      window_size: [60]
+      window_type: sliding
+      sync_rate: 0
+      namespace: rl-agent-earnings
+      limit: [20]
+      redis:
+        host: redis
+        port: 6379
+  - ai_gateway: !ref ai-gateway#id
+    ref: rate-limiting-agent-report
+    name: rate-limiting-agent-report
+    display_name: rate-limiting-agent-report
+    type: rate-limiting-advanced
+    config:
+      strategy: redis
+      identifier: credential
+      window_size: [60]
+      window_type: sliding
+      sync_rate: 0
+      namespace: rl-agent-report
+      limit: [20]
+      redis:
+        host: redis
+        port: 6379
+  # agent-x の緊急停止。止めるときは enabled を true にして apply する
+  - ai_gateway: !ref ai-gateway#id
+    ref: request-termination-agent-x
+    name: request-termination-agent-x
+    display_name: request-termination-agent-x
+    type: request-termination
+    enabled: false
+    config:
+      status_code: 503
+      content_type: application/json
+      body: '{"message":"This agent is stopped by the administrator."}'
+  # agent-weather の緊急停止。止めるときは enabled を true にして apply する
+  - ai_gateway: !ref ai-gateway#id
+    ref: request-termination-agent-weather
+    name: request-termination-agent-weather
+    display_name: request-termination-agent-weather
+    type: request-termination
+    enabled: false
+    config:
+      status_code: 503
+      content_type: application/json
+      body: '{"message":"This agent is stopped by the administrator."}'
+  # agent-ipo の緊急停止。止めるときは enabled を true にして apply する
+  - ai_gateway: !ref ai-gateway#id
+    ref: request-termination-agent-ipo
+    name: request-termination-agent-ipo
+    display_name: request-termination-agent-ipo
+    type: request-termination
+    enabled: false
+    config:
+      status_code: 503
+      content_type: application/json
+      body: '{"message":"This agent is stopped by the administrator."}'
+  # agent-earnings の緊急停止。止めるときは enabled を true にして apply する
+  - ai_gateway: !ref ai-gateway#id
+    ref: request-termination-agent-earnings
+    name: request-termination-agent-earnings
+    display_name: request-termination-agent-earnings
+    type: request-termination
+    enabled: false
+    config:
+      status_code: 503
+      content_type: application/json
+      body: '{"message":"This agent is stopped by the administrator."}'
+  # agent-report の緊急停止。止めるときは enabled を true にして apply する
+  - ai_gateway: !ref ai-gateway#id
+    ref: request-termination-agent-report
+    name: request-termination-agent-report
+    display_name: request-termination-agent-report
+    type: request-termination
+    enabled: false
+    config:
+      status_code: 503
+      content_type: application/json
+      body: '{"message":"This agent is stopped by the administrator."}'
+  # PII のマスキング。Citadel に、マスク後の本文が渡るよう、ai-custom-guardrail より先（models.yaml の policies の順）。
+  - ai_gateway: !ref ai-gateway#id
+    ref: ai-sanitizer
+    name: ai-sanitizer
+    display_name: ai-sanitizer
+    type: ai-sanitizer
+    config:
+      host: pii-sanitizer
+      scheme: http
+      port: 8080
+      sanitization_mode: BOTH
+      redact_type: placeholder
+      recover_redacted: false          # 応答のプレースホルダーを元の値に戻さない（マスクしたまま）
+      block_if_detected: false         # 遮断ではなくマスク
+      stop_on_error: true              # PII サービスに届かないときは遮断する
+      skip_logging_sanitized_items: true   # 検出した原文をアクセスログに残さない
+      anonymize: [all_and_credentials, custom]
+      custom_patterns:
+        - name: employee_id
+          regex: '\b[A-Z][0-9]{6}\b'
+          score: 0.95
+        - name: customer_id
+          regex: '\bCUST-[0-9]{6}\b'
+          score: 0.95
+  # プロンプトインジェクションの検知と遮断（Citadel Radar）。__CITADEL_APP_ID__ は、run.sh が .env の CITADEL_APP_ID に置き換えてから適用する。
+  - ai_gateway: !ref ai-gateway#id
+    ref: ai-custom-guardrail
+    name: ai-custom-guardrail
+    display_name: ai-custom-guardrail
+    type: ai-custom-guardrail
+    config:
+      guarding_mode: BOTH
+      stop_on_error: true              # Citadel に届かないとき、応答が不正なときは遮断する（fail-closed）
+      ssl_verify: true
+      timeout: 20000
+      metrics: {}
+      params: {}
+      functions:
+        radar_payload: |
+          return function(source, content)
+            local base = "https://radar.citadel-ai.com/node/api/apps/__CITADEL_APP_ID__"
+            local ctx = kong.ctx.shared
+            if type(content) ~= "string" then
+              error("Radar: inspected content must be a string")
+            end
+            if source == "INPUT" then
+              ctx.prompt = content
+            end
+            -- Citadel に渡した本文（ai-sanitizer の後なので、マスク済み）を、アクセスログに残す
+            pcall(kong.log.set_serialize_value, "citadel." .. string.lower(source) .. "_text", string.sub(content, 1, 2000))
+            local prompt = ctx.prompt
+            if type(prompt) ~= "string" or prompt == "" then
+              error("Radar: original prompt is missing")
+            end
+            return {
+              url = base .. (source == "INPUT" and "/input_filtering" or "/output_filtering"),
+              prompt = prompt,
+              response = source == "OUTPUT" and content or "",
+              metadata = { phase = source },
+            }
+          end
+        check_response: |
+          return function(resp)
+            local blocked = resp.block == true
+            local titles = {}
+            for _, m in ipairs(resp.failed_metrics or {}) do
+              titles[#titles + 1] = m.category_title or ("metric_" .. tostring(m.evaluation_metric_id))
+            end
+            return {
+              block = blocked,
+              block_message = blocked
+                and ("Blocked by Citadel Radar: " .. table.concat(titles, ", "))
+                or "Citadel Radar check passed",
+            }
+          end
+      request:
+        auth:
+          name: X-API-Key
+          value: '{vault://model-provider-vault/citadel_api_key}'
+        headers:
+          Content-Type: application/json
+          X-Correlation-Id: $(kong.request.get_header("X-Correlation-Id") or kong.request.get_id())
+        body:
+          prompt: $(radar_payload.prompt)
+          response: $(radar_payload.response)
+          metadata: $(radar_payload.metadata)
+        url: $(radar_payload.url)
+      response:
+        block: $(resp.block == true)
+        block_message: $(check_response.block_message)

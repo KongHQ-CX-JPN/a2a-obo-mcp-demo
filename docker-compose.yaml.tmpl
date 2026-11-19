@@ -1,0 +1,222 @@
+# run.sh が envsubst で展開して docker-compose.generated.yaml を作る。
+# ここで ${...} と書いた変数は、run.sh が、置き換える変数の一覧をこのファイルから抜き出して、展開する（一覧に無い $ は、そのまま残る）。
+# 各サービスの環境変数は、run.sh が作る out/runtime.env（.env の内容）と out/runtime-secret.env（実行時に要る秘密の値だけ）から渡す（どちらも Git に入れない）。
+x-service-env: &service-env
+  env_file:
+    - ./out/runtime.env
+    - ./out/runtime-secret.env
+  networks:
+    - ${DOCKER_NETWORK}
+  restart: unless-stopped
+
+networks:
+  ${DOCKER_NETWORK}:
+    name: ${DOCKER_NETWORK}
+
+volumes:
+  tempo-data:
+  loki-data:
+  grafana-data:
+  redis-data:
+
+services:
+  # ---- Kong AI Gateway のデータプレーン（Konnect のハイブリッド）----
+  ${KONG_CONTAINER_NAME}:
+    hostname: ${KONG_CONTAINER_NAME}
+    image: ${KONG_AI_GATEWAY_IMAGE}
+    container_name: ${KONG_CONTAINER_NAME}
+    networks:
+      ${DOCKER_NETWORK}:
+        aliases:
+          - kong-dp
+    environment:
+      KONG_ROLE: "data_plane"
+      KONG_DATABASE: "off"
+      KONG_CLUSTER_MTLS: "pki"
+      KONG_CLUSTER_INCREMENTAL_SYNC: "off"
+      KONG_CLUSTER_CONTROL_PLANE: "${KONG_CLUSTER_CONTROL_PLANE}"
+      KONG_CLUSTER_SERVER_NAME: "${KONG_CLUSTER_SERVER_NAME}"
+      KONG_CLUSTER_TELEMETRY_ENDPOINT: "${KONG_CLUSTER_TELEMETRY_ENDPOINT}"
+      KONG_CLUSTER_TELEMETRY_SERVER_NAME: "${KONG_CLUSTER_TELEMETRY_SERVER_NAME}"
+      KONG_CLUSTER_CERT: /var/kong/certs/cluster.crt
+      KONG_CLUSTER_CERT_KEY: /var/kong/certs/cluster.key
+      KONG_KONNECT_MODE: "on"
+      KONG_STATUS_LISTEN: 0.0.0.0:8100
+      KONG_LUA_SSL_TRUSTED_CERTIFICATE: system
+      KONG_LOG_LEVEL: "${KONG_LOG_LEVEL}"
+      # opentelemetry ポリシーが span を作るために必要（無いと trace id の伝搬だけになる）
+      KONG_TRACING_INSTRUMENTATIONS: all
+      KONG_TRACING_SAMPLING_RATE: "1.0"
+    volumes:
+      - ./certs:/var/kong/certs
+    ports:
+      - "${KONG_PROXY_HTTP_PORT}:8000/tcp"
+      - "${KONG_STATUS_PORT}:8100/tcp"
+      - "${KONG_PROXY_TLS_PORT}:8443/tcp"
+    depends_on:
+      - redis
+      - otel-collector
+
+  # ---- ブラウザの入口（SPA と、Kong・notify-relay への中継）----
+  edge:
+    <<: *service-env
+    build:
+      context: .
+      dockerfile: edge/Dockerfile
+    container_name: a2a-edge
+    # edge は秘密の値を持たない（SPA の設定だけ）
+    env_file:
+      - ./out/runtime.env
+    ports:
+      - "${EDGE_PORT}:8080"
+    depends_on:
+      - ${KONG_CONTAINER_NAME}
+      - notify-relay
+
+  # ---- Agent（A2A サーバー）。同じイメージを、DEMO_DOMAIN で切り替える ----
+  agent-x:
+    <<: *service-env
+    build:
+      context: ./services
+      dockerfile: agent_x/Dockerfile
+    container_name: a2a-agent-x
+  agent-weather:
+    <<: *service-env
+    build:
+      context: ./services
+      dockerfile: domain_agent/Dockerfile
+    container_name: a2a-agent-weather
+    environment:
+      DEMO_DOMAIN: weather
+  agent-ipo:
+    <<: *service-env
+    build:
+      context: ./services
+      dockerfile: domain_agent/Dockerfile
+    container_name: a2a-agent-ipo
+    environment:
+      DEMO_DOMAIN: ipo
+  agent-earnings:
+    <<: *service-env
+    build:
+      context: ./services
+      dockerfile: domain_agent/Dockerfile
+    container_name: a2a-agent-earnings
+    environment:
+      DEMO_DOMAIN: earnings
+  # 長時間タスクのデモ（Task、SSE、Push 通知）。Task の状態は、メモリだけに持つため、レプリカは 1 つ
+  agent-report:
+    <<: *service-env
+    build:
+      context: ./services
+      dockerfile: domain_agent/Dockerfile
+    container_name: a2a-agent-report
+    environment:
+      DEMO_DOMAIN: report
+
+  # ---- Kong が MCP に変換する、デモ用の REST API ----
+  demo-api:
+    <<: *service-env
+    build:
+      context: ./services
+      dockerfile: demo_api/Dockerfile
+    container_name: a2a-demo-api
+
+  # ---- Push 通知（Webhook）の受信と、画面への SSE 配信 ----
+  notify-relay:
+    <<: *service-env
+    build:
+      context: ./services
+      dockerfile: notify_relay/Dockerfile
+    container_name: a2a-notify-relay
+
+  # ---- Kong の ai-sanitizer が呼ぶ PII 検出サービス（Docker Hub の公開イメージ）----
+  pii-sanitizer:
+    image: ${PII_SANITIZER_IMAGE}
+    container_name: a2a-pii-sanitizer
+    platform: linux/amd64
+    networks:
+      - ${DOCKER_NETWORK}
+    restart: unless-stopped
+
+  # ---- 回数制限のカウンター（Kong の rate-limiting-advanced）----
+  redis:
+    image: ${REDIS_IMAGE}
+    container_name: a2a-redis
+    networks:
+      - ${DOCKER_NETWORK}
+    volumes:
+      - redis-data:/data
+    restart: unless-stopped
+
+  # ---- テレメトリ: OTel Collector → Tempo（トレース）と Loki（ログ）→ Grafana ----
+  otel-collector:
+    image: ${OTEL_COLLECTOR_IMAGE}
+    container_name: a2a-otel-collector
+    networks:
+      - ${DOCKER_NETWORK}
+    volumes:
+      - ./config/otel-collector/config.yaml:/etc/otelcol-contrib/config.yaml:ro
+    depends_on:
+      - tempo
+      - loki
+    restart: unless-stopped
+
+  # Tempo と Loki のデータ用の名前付きボリュームは、コンテナーの利用者（uid 10001）が書ける所有者にしておく
+  init-volumes:
+    image: busybox:1.37
+    container_name: a2a-init-volumes
+    user: root
+    command: ["chown", "-R", "10001:10001", "/var/tempo", "/loki"]
+    volumes:
+      - tempo-data:/var/tempo
+      - loki-data:/loki
+    networks:
+      - ${DOCKER_NETWORK}
+  tempo:
+    image: ${TEMPO_IMAGE}
+    container_name: a2a-tempo
+    command: ["-config.file=/etc/tempo.yaml"]
+    networks:
+      - ${DOCKER_NETWORK}
+    volumes:
+      - ./config/tempo/tempo.yaml:/etc/tempo.yaml:ro
+      - tempo-data:/var/tempo
+    depends_on:
+      init-volumes:
+        condition: service_completed_successfully
+    restart: unless-stopped
+  loki:
+    image: ${LOKI_IMAGE}
+    container_name: a2a-loki
+    command: ["-config.file=/etc/loki/config.yaml"]
+    networks:
+      - ${DOCKER_NETWORK}
+    volumes:
+      - ./config/loki/loki-config.yaml:/etc/loki/config.yaml:ro
+      - loki-data:/loki
+    depends_on:
+      init-volumes:
+        condition: service_completed_successfully
+    restart: unless-stopped
+  grafana:
+    image: ${GRAFANA_IMAGE}
+    container_name: a2a-grafana
+    networks:
+      - ${DOCKER_NETWORK}
+    volumes:
+      - ./config/grafana/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./config/grafana/provisioning:/etc/grafana/provisioning/dashboards:ro
+      - ./config/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    environment:
+      # ローカルのデモ用。ログインなしで管理者として入れる。公開するときは、この 3 つを外す
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+    ports:
+      - "${GRAFANA_PORT}:3000"
+    depends_on:
+      - tempo
+      - loki
+    restart: unless-stopped

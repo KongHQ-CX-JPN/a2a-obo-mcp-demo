@@ -1,0 +1,87 @@
+# A2A の Agent（Agent X と各ドメイン Agent）。
+# 認証は access.auth_strategies（auth_strategies.yaml）。IPO の業務認可は access.acls（トークンの groups claim を許可リストと照合）。
+# 緊急停止: request-termination を、Agent ごとに enabled: false で入れてある（policies.yaml）。止めるときは true にして apply する。
+_defaults:
+  kongctl:
+    namespace: a2a-catalog-demo
+ai_gateway_agents:
+  - ai_gateway: !ref ai-gateway#id
+    ref: agent-x
+    name: agent-x
+    display_name: agent-x
+    type: a2a
+    access:
+      auth_strategies: [entra-agent-x]
+    config:
+      url: http://agent-x:8080
+      logging:
+        payloads: true
+        max_payload_size: 1048576
+      route:
+        paths: [/agent-x]
+        strip_path: true
+        tags: [a2a-demo]
+    policies: [rate-limiting-agent-x, request-size-limiting, request-termination-agent-x, correlation-id, opentelemetry]
+  - ai_gateway: !ref ai-gateway#id
+    ref: a2a-adapter-weather
+    name: a2a-adapter-weather
+    display_name: a2a-adapter-weather
+    type: a2a
+    access:
+      auth_strategies: [entra-adapter-weather]
+    config:
+      url: http://agent-weather:8080
+      logging: {payloads: true, max_payload_size: 1048576}
+      route:
+        paths: [/agents/weather]
+        strip_path: true
+        tags: [a2a-demo]
+    policies: [rate-limiting-agent-weather, request-size-limiting, request-termination-agent-weather, correlation-id, opentelemetry]
+  - ai_gateway: !ref ai-gateway#id
+    ref: a2a-adapter-ipo
+    name: a2a-adapter-ipo
+    display_name: a2a-adapter-ipo
+    type: a2a
+    access:
+      auth_strategies: [entra-adapter-ipo]
+      acls:
+        allow: [!env ENTRA_IPO_GROUP_ID]
+    config:
+      url: http://agent-ipo:8080
+      logging: {payloads: true, max_payload_size: 1048576}
+      route:
+        paths: [/agents/ipo]
+        strip_path: true
+        tags: [a2a-demo]
+    policies: [rate-limiting-agent-ipo, request-size-limiting, request-termination-agent-ipo, correlation-id, opentelemetry]
+  - ai_gateway: !ref ai-gateway#id
+    ref: a2a-adapter-earnings
+    name: a2a-adapter-earnings
+    display_name: a2a-adapter-earnings
+    type: a2a
+    access:
+      auth_strategies: [entra-adapter-earnings]
+    config:
+      url: http://agent-earnings:8080
+      logging: {payloads: true, max_payload_size: 1048576}
+      route:
+        paths: [/agents/earnings]
+        strip_path: true
+        tags: [a2a-demo]
+    policies: [rate-limiting-agent-earnings, request-size-limiting, request-termination-agent-earnings, correlation-id, opentelemetry]
+  # 長時間タスク（Task、SSE、Push 通知）。本文の記録は false（SSE の各イベントと通知先の URL をログに残さない）
+  - ai_gateway: !ref ai-gateway#id
+    ref: a2a-adapter-report
+    name: a2a-adapter-report
+    display_name: a2a-adapter-report
+    type: a2a
+    access:
+      auth_strategies: [entra-adapter-report]
+    config:
+      url: http://agent-report:8080
+      logging: {payloads: false}
+      route:
+        paths: [/agents/report]
+        strip_path: true
+        tags: [a2a-demo]
+    policies: [rate-limiting-agent-report, request-size-limiting, request-termination-agent-report, correlation-id, opentelemetry]

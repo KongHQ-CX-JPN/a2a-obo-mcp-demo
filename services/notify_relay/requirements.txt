@@ -1,0 +1,7 @@
+PyJWT[crypto]
+httpx==0.28.1
+uvicorn
+starlette
+opentelemetry-distro==0.66b1
+opentelemetry-exporter-otlp-proto-http==1.45.1
+opentelemetry-instrumentation-starlette==0.66b1

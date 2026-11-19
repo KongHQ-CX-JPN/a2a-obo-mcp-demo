@@ -1,0 +1,254 @@
+# Entra ID の認証（openid-connect）。このファイルは、繰り返しが多いため、
+# 展開済みの形で置いている（kongctl の YAML は、マージキーの上書きを許さないため）。
+# 検証: bearer のみ。署名と claim を検証する。
+# OBO: token_exchange（grant_type=jwt_bearer、provider=microsoft）。交換後の token は X-Exchanged-Token で上流に渡し、元の token は Authorization に残す。
+#   audience_required と scopes_required は、交換後の token に対する判定（元の token の条件は subject_token_issuers[].conditions）。
+#   OBO の client_id と secret は、受けた token の audience になっているアプリ（中間層）のもの。
+#     /agent-x             T0 (Agent X API) -> T1 (ドメイン Agent API)   client = Agent X のアプリ
+#     /agents/{weather,ipo,earnings}  T1 -> T2 (各 MCP API)               client = ドメイン Agent API のアプリ
+# 注意: access.metadata は付けない（AI Gateway 2.3 では、token exchange と両立しない）。
+_defaults:
+  kongctl:
+    namespace: a2a-catalog-demo
+ai_gateway_auth_strategies:
+  # ---- Browser -> Agent X（T0 を検証し、T1 に交換） ----
+  - ref: entra-agent-x
+    ai_gateway: !ref ai-gateway#id
+    name: entra-agent-x
+    display_name: entra-agent-x
+    type: openid-connect
+    config:
+      issuer: !env ENTRA_ISSUER
+      cache_tokens_salt: !env OIDC_SALT
+      ssl_verify: true
+      auth_methods: [bearer]
+      bearer_token_param_type: [header]
+      hide_credentials: false   # 元の Authorization (T0 や T1) を、upstream に残す。交換後の token は x-exchanged-token で渡す
+      audience_claim: [aud]
+      verify_signature: true
+      verify_claims: true
+      client_id: [!env ENTRA_AGENT_X_CLIENT_ID]
+      audience_required: [!env ENTRA_ADAPTER_CLIENT_ID]
+      scopes_claim: [scp]
+      scopes_required: [weather.read]
+      client_auth: [client_secret_post]
+      upstream_access_token_header: x-exchanged-token
+      client_secret: ['{vault://model-provider-vault/obo_agent_x_secret}']
+      token_exchange:
+        grant_type: jwt_bearer
+        provider: microsoft
+        subject_token_issuers:
+          - issuer: !env ENTRA_ISSUER
+            conditions:
+              has_audience: [!env ENTRA_AGENT_X_CLIENT_ID]
+              has_scopes: [agent-x.invoke]
+        request:
+          scopes:
+            - !env SCOPE_ADAPTER_WEATHER
+            - !env SCOPE_ADAPTER_IPO
+            - !env SCOPE_ADAPTER_EARNINGS
+
+  # ---- Agent X -> ドメイン Agent（T1 を検証し、T2 に交換） ----
+  - ref: entra-adapter-weather
+    ai_gateway: !ref ai-gateway#id
+    name: entra-adapter-weather
+    display_name: entra-adapter-weather
+    type: openid-connect
+    config:
+      issuer: !env ENTRA_ISSUER
+      cache_tokens_salt: !env OIDC_SALT
+      ssl_verify: true
+      auth_methods: [bearer]
+      bearer_token_param_type: [header]
+      hide_credentials: false   # 元の Authorization (T0 や T1) を、upstream に残す。交換後の token は x-exchanged-token で渡す
+      audience_claim: [aud]
+      verify_signature: true
+      verify_claims: true
+      client_id: [!env ENTRA_ADAPTER_CLIENT_ID]
+      audience_required: [!env ENTRA_MCP_WEATHER_CLIENT_ID]
+      scopes_claim: [scp]
+      scopes_required: [weather-data.read]
+      client_auth: [client_secret_post]
+      upstream_access_token_header: x-exchanged-token
+      client_secret: ['{vault://model-provider-vault/obo_adapter_secret}']
+      token_exchange:
+        grant_type: jwt_bearer
+        provider: microsoft
+        subject_token_issuers:
+          - issuer: !env ENTRA_ISSUER
+            conditions:
+              has_audience: [!env ENTRA_ADAPTER_CLIENT_ID]
+              has_scopes: [weather.read]
+        request:
+          scopes:
+            - !env SCOPE_MCP_WEATHER
+  - ref: entra-adapter-ipo
+    ai_gateway: !ref ai-gateway#id
+    name: entra-adapter-ipo
+    display_name: entra-adapter-ipo
+    type: openid-connect
+    config:
+      issuer: !env ENTRA_ISSUER
+      cache_tokens_salt: !env OIDC_SALT
+      ssl_verify: true
+      auth_methods: [bearer]
+      bearer_token_param_type: [header]
+      hide_credentials: false   # 元の Authorization (T0 や T1) を、upstream に残す。交換後の token は x-exchanged-token で渡す
+      audience_claim: [aud]
+      verify_signature: true
+      verify_claims: true
+      client_id: [!env ENTRA_ADAPTER_CLIENT_ID]
+      audience_required: [!env ENTRA_MCP_IPO_CLIENT_ID]
+      scopes_claim: [scp]
+      scopes_required: [ipo-data.read]
+      authenticated_groups_claim: [groups]
+      client_auth: [client_secret_post]
+      upstream_access_token_header: x-exchanged-token
+      client_secret: ['{vault://model-provider-vault/obo_adapter_secret}']
+      token_exchange:
+        grant_type: jwt_bearer
+        provider: microsoft
+        subject_token_issuers:
+          - issuer: !env ENTRA_ISSUER
+            conditions:
+              has_audience: [!env ENTRA_ADAPTER_CLIENT_ID]
+              has_scopes: [ipo.read]
+        request:
+          scopes:
+            - !env SCOPE_MCP_IPO
+  - ref: entra-adapter-earnings
+    ai_gateway: !ref ai-gateway#id
+    name: entra-adapter-earnings
+    display_name: entra-adapter-earnings
+    type: openid-connect
+    config:
+      issuer: !env ENTRA_ISSUER
+      cache_tokens_salt: !env OIDC_SALT
+      ssl_verify: true
+      auth_methods: [bearer]
+      bearer_token_param_type: [header]
+      hide_credentials: false   # 元の Authorization (T0 や T1) を、upstream に残す。交換後の token は x-exchanged-token で渡す
+      audience_claim: [aud]
+      verify_signature: true
+      verify_claims: true
+      client_id: [!env ENTRA_ADAPTER_CLIENT_ID]
+      audience_required: [!env ENTRA_MCP_EARNINGS_CLIENT_ID]
+      scopes_claim: [scp]
+      scopes_required: [earnings-data.read]
+      client_auth: [client_secret_post]
+      upstream_access_token_header: x-exchanged-token
+      client_secret: ['{vault://model-provider-vault/obo_adapter_secret}']
+      token_exchange:
+        grant_type: jwt_bearer
+        provider: microsoft
+        subject_token_issuers:
+          - issuer: !env ENTRA_ISSUER
+            conditions:
+              has_audience: [!env ENTRA_ADAPTER_CLIENT_ID]
+              has_scopes: [earnings.read]
+        request:
+          scopes:
+            - !env SCOPE_MCP_EARNINGS
+
+  # ---- ブラウザ -> 長時間タスクの Agent（T1 の検証だけ。OBO なし） ----
+  - ref: entra-adapter-report
+    ai_gateway: !ref ai-gateway#id
+    name: entra-adapter-report
+    display_name: entra-adapter-report
+    type: openid-connect
+    config:
+      issuer: !env ENTRA_ISSUER
+      cache_tokens_salt: !env OIDC_SALT
+      ssl_verify: true
+      auth_methods: [bearer]
+      bearer_token_param_type: [header]
+      hide_credentials: false   # 元の Authorization (T0 や T1) を、upstream に残す。交換後の token は x-exchanged-token で渡す
+      audience_claim: [aud]
+      verify_signature: true
+      verify_claims: true
+      client_id: [!env ENTRA_ADAPTER_CLIENT_ID]
+      audience_required: [!env ENTRA_ADAPTER_CLIENT_ID]
+      scopes_claim: [scp]
+      scopes_required: [report.read]
+
+  # ---- Agent -> MCP サーバー（T2 の検証だけ） ----
+  - ref: entra-mcp-weather
+    ai_gateway: !ref ai-gateway#id
+    name: entra-mcp-weather
+    display_name: entra-mcp-weather
+    type: openid-connect
+    config:
+      issuer: !env ENTRA_ISSUER
+      cache_tokens_salt: !env OIDC_SALT
+      ssl_verify: true
+      auth_methods: [bearer]
+      bearer_token_param_type: [header]
+      hide_credentials: false   # 元の Authorization (T0 や T1) を、upstream に残す。交換後の token は x-exchanged-token で渡す
+      audience_claim: [aud]
+      verify_signature: true
+      verify_claims: true
+      client_id: [!env ENTRA_MCP_WEATHER_CLIENT_ID]
+      audience_required: [!env ENTRA_MCP_WEATHER_CLIENT_ID]
+      scopes_claim: [scp]
+      scopes_required: [weather-data.read]
+  - ref: entra-mcp-ipo
+    ai_gateway: !ref ai-gateway#id
+    name: entra-mcp-ipo
+    display_name: entra-mcp-ipo
+    type: openid-connect
+    config:
+      issuer: !env ENTRA_ISSUER
+      cache_tokens_salt: !env OIDC_SALT
+      ssl_verify: true
+      auth_methods: [bearer]
+      bearer_token_param_type: [header]
+      hide_credentials: false   # 元の Authorization (T0 や T1) を、upstream に残す。交換後の token は x-exchanged-token で渡す
+      audience_claim: [aud]
+      verify_signature: true
+      verify_claims: true
+      client_id: [!env ENTRA_MCP_IPO_CLIENT_ID]
+      audience_required: [!env ENTRA_MCP_IPO_CLIENT_ID]
+      scopes_claim: [scp]
+      scopes_required: [ipo-data.read]
+      authenticated_groups_claim: [groups]
+  - ref: entra-mcp-earnings
+    ai_gateway: !ref ai-gateway#id
+    name: entra-mcp-earnings
+    display_name: entra-mcp-earnings
+    type: openid-connect
+    config:
+      issuer: !env ENTRA_ISSUER
+      cache_tokens_salt: !env OIDC_SALT
+      ssl_verify: true
+      auth_methods: [bearer]
+      bearer_token_param_type: [header]
+      hide_credentials: false   # 元の Authorization (T0 や T1) を、upstream に残す。交換後の token は x-exchanged-token で渡す
+      audience_claim: [aud]
+      verify_signature: true
+      verify_claims: true
+      client_id: [!env ENTRA_MCP_EARNINGS_CLIENT_ID]
+      audience_required: [!env ENTRA_MCP_EARNINGS_CLIENT_ID]
+      scopes_claim: [scp]
+      scopes_required: [earnings-data.read]
+      authenticated_groups_claim: [groups]
+
+  # ---- Agent -> /llm（アプリ権限の token。roles に llm.invoke） ----
+  - ref: entra-llm
+    ai_gateway: !ref ai-gateway#id
+    name: entra-llm
+    display_name: entra-llm
+    type: openid-connect
+    config:
+      issuer: !env ENTRA_ISSUER
+      cache_tokens_salt: !env OIDC_SALT
+      ssl_verify: true
+      auth_methods: [bearer]
+      bearer_token_param_type: [header]
+      hide_credentials: false   # 元の Authorization (T0 や T1) を、upstream に残す。交換後の token は x-exchanged-token で渡す
+      audience_claim: [aud]
+      verify_signature: true
+      verify_claims: true
+      client_id: [!env ENTRA_LLM_API_CLIENT_ID]
+      audience_required: [!env ENTRA_LLM_API_CLIENT_ID]
+      roles_claim: [roles]
+      roles_required: [llm.invoke]

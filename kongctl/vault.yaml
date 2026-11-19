@@ -1,0 +1,36 @@
+# 秘密の値は、Konnect の Config Store に入れ、設定からは {vault://model-provider-vault/<key>} で参照する。
+# 値は、環境変数（.env-secret）から読む。run.sh が、kongctl apply の --write-secret で書き込む。
+_defaults:
+  kongctl:
+    namespace: a2a-catalog-demo
+ai_gateway_config_stores:
+  - ref: model-provider-config-store
+    ai_gateway: !ref ai-gateway#id
+    name: model-provider-config-store
+    display_name: model-provider-config-store
+    secrets:
+      - ref: llm-api-key-secret
+        ai_gateway_config_store: !ref model-provider-config-store#id
+        key: llm_api_key
+        value: !secret {source: !env LLM_API_KEY}
+      - ref: obo-agent-x-secret
+        ai_gateway_config_store: !ref model-provider-config-store#id
+        key: obo_agent_x_secret
+        value: !secret {source: !env ENTRA_AGENT_X_CLIENT_SECRET}
+      - ref: obo-adapter-secret
+        ai_gateway_config_store: !ref model-provider-config-store#id
+        key: obo_adapter_secret
+        value: !secret {source: !env ENTRA_ADAPTER_CLIENT_SECRET}
+      - ref: citadel-api-key-secret
+        ai_gateway_config_store: !ref model-provider-config-store#id
+        key: citadel_api_key
+        value: !secret {source: !env CITADEL_API_KEY}
+
+ai_gateway_vaults:
+  - ref: model-provider-vault
+    ai_gateway: !ref ai-gateway#id
+    name: model-provider-vault
+    description: "Konnect の Config Store を使う Vault。"
+    type: konnect
+    config:
+      config_store_id: !ref model-provider-config-store#id

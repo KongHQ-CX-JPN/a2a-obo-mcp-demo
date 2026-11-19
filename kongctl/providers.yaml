@@ -1,0 +1,16 @@
+# LLM の接続先（OpenAI 互換の API）。認証のヘッダー名は .env の LLM_AUTH_HEADER_NAME、値（"Bearer ..." を含む全体）は .env-secret の LLM_API_KEY。
+_defaults:
+  kongctl:
+    namespace: a2a-catalog-demo
+ai_gateway_model_providers:
+  - ai_gateway: !ref ai-gateway#id
+    config:
+      auth:
+        headers:
+          - name: !env LLM_AUTH_HEADER_NAME
+            value: '{vault://model-provider-vault/llm_api_key}'
+        type: basic
+    display_name: llm-provider
+    name: llm-provider
+    ref: llm-provider
+    type: openai

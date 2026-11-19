@@ -1,0 +1,39 @@
+# Kong・各サービスのテレメトリは、すべてこの Collector に OTLP で集め、Grafana の Tempo（トレース）と Loki（ログ）へ送る。
+# Prometheus のプラグインやログ系のプラグインは使わない（Kong の opentelemetry だけ）。
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  batch: {}
+  # 認証情報が、ログやトレースに残らないようにする
+  attributes/redact:
+    actions:
+      - { key: http.request.header.authorization, action: delete }
+      - { key: http.request.header.x-exchanged-token, action: delete }
+      - { key: http.request.header.x-client-a2a-access-token, action: delete }
+      - { key: http.request.header.api-key, action: delete }
+
+exporters:
+  otlphttp/tempo:
+    endpoint: http://tempo:4318
+  otlphttp/loki:
+    endpoint: http://loki:3100/otlp
+
+service:
+  telemetry:
+    logs:
+      level: info
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [attributes/redact, batch]
+      exporters: [otlphttp/tempo]
+    logs:
+      receivers: [otlp]
+      processors: [attributes/redact, batch]
+      exporters: [otlphttp/loki]

@@ -1,0 +1,42 @@
+# Agent からの LLM 呼び出し（/llm）。
+# Agent は、Entra のクライアント資格情報の token（roles に llm.invoke）で呼ぶ。Kong が、token を検証し、LLM の API キーで上流を呼ぶ。
+# PII のマスキング（ai-sanitizer）の後に、プロンプトインジェクションの検知（ai-custom-guardrail）を実行する（policies の順序）。
+_defaults:
+  kongctl:
+    namespace: a2a-catalog-demo
+ai_gateway_models:
+  - ai_gateway: !ref ai-gateway#id
+    capabilities:
+      - generate
+    config:
+      logging:
+        payloads: true
+      route:
+        paths:
+          - /llm
+        strip_path: true
+        tags:
+          - a2a-demo
+    display_name: llm
+    name: llm
+    formats:
+      - type: openai
+    access:
+      auth_strategies:
+        - entra-llm
+    policies:
+      - request-size-limiting-llm
+      - llm-extra-header
+      - ai-sanitizer
+      - ai-custom-guardrail
+      - correlation-id
+      - opentelemetry
+    ref: llm
+    targets:
+      - config:
+          type: openai
+          upstream_url: !env LLM_UPSTREAM_URL
+        name: !env LLM_MODEL
+        provider: llm-provider
+        weight: 100
+    type: model

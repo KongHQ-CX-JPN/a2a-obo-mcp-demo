@@ -1,0 +1,7 @@
+# テスト用 (サービス全部の依存を含む)
+-r agent_x/requirements.txt
+-r domain_agent/requirements.txt
+-r notify_relay/requirements.txt
+pytest
+pytest-asyncio
+uvicorn

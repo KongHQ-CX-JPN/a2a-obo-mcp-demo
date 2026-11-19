@@ -1,0 +1,12 @@
+{
+  "name": "kong-demo/ipo-mcp",
+  "title": "IPO MCP Server",
+  "description": "直近のIPO予定企業を提供するMCPサーバ。IPO業務権限が必要。Kong経由でアクセスする。",
+  "version": "1.0.0",
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "__KONG_URL__/mcp/ipo"
+    }
+  ]
+}

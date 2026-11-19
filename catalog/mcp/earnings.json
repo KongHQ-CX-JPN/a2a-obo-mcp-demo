@@ -1,0 +1,12 @@
+{
+  "name": "kong-demo/earnings-mcp",
+  "title": "Earnings Schedule MCP Server",
+  "description": "企業の決算予定・IRスケジュールを提供するMCPサーバ。Kong経由でアクセスする。",
+  "version": "1.0.0",
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "__KONG_URL__/mcp/earnings"
+    }
+  ]
+}

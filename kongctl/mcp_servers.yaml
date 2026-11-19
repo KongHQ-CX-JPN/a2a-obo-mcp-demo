@@ -1,0 +1,153 @@
+# REST（demo-api）を MCP の tool に変換して公開する。
+# access.metadata は設定しない（AI Gateway 2.3 では、token exchange と両立しない。MCP サーバー自身は交換しないが、Agent 側の OBO の経路と揃える）。
+# tool 単位の ACL: 決算の get_earnings_estimates だけ、許可したグループに限る。acl を書かない tool は、全員が使える。
+_defaults:
+  kongctl:
+    namespace: a2a-catalog-demo
+ai_gateway_mcp_servers:
+  - ai_gateway: !ref ai-gateway#id
+    ref: mcp-weather
+    name: mcp-weather
+    display_name: mcp-weather
+    type: conversion-listener
+    access:
+      auth_strategies: [entra-mcp-weather]
+      acl_attribute_type: consumer
+    config:
+      url: http://demo-api:8080/weather
+      server:
+        timeout: 30000
+      logging:
+        audits: false
+        payloads: true
+      route:
+        paths: [/mcp/weather]
+        strip_path: true
+        tags: [a2a-demo]
+    policies: [request-size-limiting, correlation-id, opentelemetry]
+    tools:
+      - name: get_weather_forecast
+        description: '指定した地域・日付の天気予報を返す。'
+        method: GET
+        path: /mcp/weather/forecast
+        annotations:
+          destructive_hint: false
+          idempotent_hint: true
+          read_only_hint: true
+        parameters:
+          - name: location
+            in: query
+            required: true
+            description: '地域名（例: 東京、大阪）'
+            schema:
+              type: string
+          - name: date
+            in: query
+            required: false
+            description: '日付 YYYY-MM-DD（省略時は今日）'
+            schema:
+              type: string
+  - ai_gateway: !ref ai-gateway#id
+    ref: mcp-ipo
+    name: mcp-ipo
+    display_name: mcp-ipo
+    type: conversion-listener
+    access:
+      auth_strategies: [entra-mcp-ipo]
+      acl_attribute_type: consumer
+      acls:
+        allow: [!env ENTRA_IPO_GROUP_ID]
+    config:
+      url: http://demo-api:8080/ipo
+      server:
+        timeout: 30000
+      logging:
+        audits: false
+        payloads: true
+      route:
+        paths: [/mcp/ipo]
+        strip_path: true
+        tags: [a2a-demo]
+    policies: [request-size-limiting, correlation-id, opentelemetry]
+    tools:
+      - name: get_upcoming_ipos
+        description: '直近のIPO予定企業の一覧を返す。'
+        method: GET
+        path: /mcp/ipo/upcoming
+        annotations:
+          destructive_hint: false
+          idempotent_hint: true
+          read_only_hint: true
+        parameters:
+          - name: limit
+            in: query
+            required: false
+            description: '最大件数'
+            schema:
+              type: integer
+  - ai_gateway: !ref ai-gateway#id
+    ref: mcp-earnings
+    name: mcp-earnings
+    display_name: mcp-earnings
+    type: conversion-listener
+    access:
+      auth_strategies: [entra-mcp-earnings]
+      acl_attribute_type: consumer
+    config:
+      url: http://demo-api:8080/earnings
+      server:
+        timeout: 30000
+      logging:
+        audits: false
+        payloads: true
+      route:
+        paths: [/mcp/earnings]
+        strip_path: true
+        tags: [a2a-demo]
+    policies: [request-size-limiting, correlation-id, opentelemetry]
+    tools:
+      - name: get_earnings_schedule
+        description: '指定した企業（企業名または証券コード）・期間の決算発表日とIRイベントの予定を返す。'
+        method: GET
+        path: /mcp/earnings/schedule
+        annotations:
+          destructive_hint: false
+          idempotent_hint: true
+          read_only_hint: true
+        parameters:
+          - name: company
+            in: query
+            required: false
+            description: '企業名または証券コード（例: 7203）'
+            schema:
+              type: string
+          - name: from
+            in: query
+            required: false
+            description: '開始日 YYYY-MM-DD'
+            schema:
+              type: string
+          - name: to
+            in: query
+            required: false
+            description: '終了日 YYYY-MM-DD'
+            schema:
+              type: string
+      - name: get_earnings_estimates
+        description: '指定した企業（企業名または証券コード）の業績予想（売上高、営業利益、EPS）を返す。'
+        method: GET
+        path: /mcp/earnings/estimates
+        access:
+          acls:
+            allow: [!env ENTRA_EARNINGS_ESTIMATE_GROUP_ID]
+        annotations:
+          destructive_hint: false
+          idempotent_hint: true
+          read_only_hint: true
+        parameters:
+          - name: company
+            in: query
+            required: false
+            description: '企業名または証券コード（例: 7203）'
+            schema:
+              type: string

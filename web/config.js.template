@@ -1,0 +1,24 @@
+// 実行時の設定。edge コンテナーの起動時に、環境変数から config.js を生成する（edge/40-config-js.sh）。
+// 値をここに書かない。client ID などは、すべて環境変数（.env）で渡す。
+window.APP_CONFIG = {
+  tenantId: "${ENTRA_TENANT_ID}",
+  clientId: "${ENTRA_SPA_CLIENT_ID}",   // ブラウザ（SPA）のアプリ登録。リダイレクト URI に ${PUBLIC_BASE_URL}/ を登録しておく
+  // Agent X 宛の token (T0) の scope。未指定なら api://<Agent X API の client ID>/agent-x.invoke
+  agentXScope: "${ENTRA_AGENT_X_SCOPE}" || "api://${ENTRA_AGENT_X_CLIENT_ID}/agent-x.invoke",
+  // 長時間タスク（report）の token の scope。ドメイン Agent API 宛（SPA のアプリに、この scope の権限と同意が要る）
+  reportScope: "api://${ENTRA_ADAPTER_CLIENT_ID}/report.read",
+  // ブラウザから見える Kong のオリジン。edge が /agent-x、/agents/ などを Kong へ中継するので、通常は SPA と同じオリジン
+  publicBaseUrl: "${PUBLIC_BASE_URL}",
+  agentXPath: "/agent-x/",
+  reportPath: "/agents/report/",
+  notifyPath: "/notify",
+  // トークン交換の表示用: client ID → 名前（空の ID は、app.js が除く）
+  appIds: {
+    spa: "${ENTRA_SPA_CLIENT_ID}",
+    agentX: "${ENTRA_AGENT_X_CLIENT_ID}",
+    adapter: "${ENTRA_ADAPTER_CLIENT_ID}",
+    mcp: "${ENTRA_MCP_CLIENT_ID}",
+    llm: "${ENTRA_LLM_API_CLIENT_ID}",
+    notify: "${ENTRA_NOTIFY_API_CLIENT_ID}",
+  },
+};

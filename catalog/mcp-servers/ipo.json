@@ -1,0 +1,37 @@
+{
+  "server": {
+    "name": "a2a-demo-ipo-mcp",
+    "display_name": "IPO MCP Server",
+    "description": "直近のIPO予定企業を提供するMCPサーバ。IPO業務権限が必要。Kong経由でアクセスする。",
+    "labels": {
+      "demo": "a2a-catalog"
+    }
+  },
+  "version": {
+    "version": "1.0.0",
+    "packages": [],
+    "remotes": [
+      {
+        "type": "streamable-http",
+        "url": "__KONG_URL__/mcp/ipo"
+      }
+    ],
+    "tools": [
+      {
+        "name": "get_upcoming_ipos",
+        "description": "直近のIPO予定企業の一覧を返す。",
+        "input_schema": {
+          "type": "object",
+          "properties": {
+            "query_limit": {
+              "type": "integer",
+              "description": "最大件数"
+            }
+          }
+        }
+      }
+    ],
+    "resources": [],
+    "prompts": []
+  }
+}

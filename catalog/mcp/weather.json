@@ -1,0 +1,12 @@
+{
+  "name": "kong-demo/weather-mcp",
+  "title": "Weather MCP Server",
+  "description": "天気予報を提供するMCPサーバ。Kong経由でアクセスする。",
+  "version": "1.0.0",
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "__KONG_URL__/mcp/weather"
+    }
+  ]
+}

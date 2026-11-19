@@ -1,0 +1,56 @@
+{
+  "name": "IPO Agent",
+  "description": "直近のIPO予定の企業を提供するAgent。IPO情報MCPを利用して回答する。IPO閲覧権限を持つ利用者のみ利用できる。",
+  "version": "1.0.0",
+  "supportedInterfaces": [
+    {
+      "url": "__KONG_URL__/agents/ipo",
+      "protocolBinding": "JSONRPC",
+      "protocolVersion": "1.0"
+    }
+  ],
+  "capabilities": {
+    "streaming": false,
+    "pushNotifications": false
+  },
+  "securitySchemes": {
+    "entra": {
+      "oauth2SecurityScheme": {
+        "description": "Entra ID 発行の利用者委任token（T1）。audienceはA2A Adapter API。",
+        "flows": {}
+      }
+    }
+  },
+  "securityRequirements": [
+    {
+      "schemes": {
+        "entra": {
+          "list": [
+            "ipo.read"
+          ]
+        }
+      }
+    }
+  ],
+  "defaultInputModes": [
+    "text/plain"
+  ],
+  "defaultOutputModes": [
+    "text/plain"
+  ],
+  "skills": [
+    {
+      "id": "get-upcoming-ipos",
+      "name": "直近IPO予定の取得",
+      "description": "直近のIPO予定企業の一覧と概要を回答する。IPO業務権限が必要。",
+      "tags": [
+        "ipo",
+        "finance",
+        "restricted"
+      ],
+      "examples": [
+        "直近のIPO予定企業を教えて"
+      ]
+    }
+  ]
+}

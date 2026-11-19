@@ -1,0 +1,45 @@
+{
+  "server": {
+    "name": "a2a-demo-earnings-mcp",
+    "display_name": "Earnings Schedule MCP Server",
+    "description": "企業の決算予定・IRスケジュールを提供するMCPサーバ。Kong経由でアクセスする。",
+    "labels": {
+      "demo": "a2a-catalog"
+    }
+  },
+  "version": {
+    "version": "1.0.0",
+    "packages": [],
+    "remotes": [
+      {
+        "type": "streamable-http",
+        "url": "__KONG_URL__/mcp/earnings"
+      }
+    ],
+    "tools": [
+      {
+        "name": "get_earnings_schedule",
+        "description": "指定した企業または期間の決算発表日・IRイベントの予定を返す。",
+        "input_schema": {
+          "type": "object",
+          "properties": {
+            "query_company": {
+              "type": "string",
+              "description": "企業名または証券コード（例: 7203）"
+            },
+            "query_from": {
+              "type": "string",
+              "description": "開始日 YYYY-MM-DD"
+            },
+            "query_to": {
+              "type": "string",
+              "description": "終了日 YYYY-MM-DD"
+            }
+          }
+        }
+      }
+    ],
+    "resources": [],
+    "prompts": []
+  }
+}

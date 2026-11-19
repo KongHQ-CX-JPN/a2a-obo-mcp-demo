@@ -1,0 +1,44 @@
+{
+  "server": {
+    "name": "a2a-demo-weather-mcp",
+    "display_name": "Weather MCP Server",
+    "description": "天気予報を提供するMCPサーバ。Kong経由でアクセスする。",
+    "labels": {
+      "demo": "a2a-catalog"
+    }
+  },
+  "version": {
+    "version": "1.0.0",
+    "packages": [],
+    "remotes": [
+      {
+        "type": "streamable-http",
+        "url": "__KONG_URL__/mcp/weather"
+      }
+    ],
+    "tools": [
+      {
+        "name": "get_weather_forecast",
+        "description": "指定した地域・日付の天気予報を返す。",
+        "input_schema": {
+          "type": "object",
+          "properties": {
+            "query_location": {
+              "type": "string",
+              "description": "地域名（例: 東京）"
+            },
+            "query_date": {
+              "type": "string",
+              "description": "日付 YYYY-MM-DD"
+            }
+          },
+          "required": [
+            "query_location"
+          ]
+        }
+      }
+    ],
+    "resources": [],
+    "prompts": []
+  }
+}

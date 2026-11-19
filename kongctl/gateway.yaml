@@ -1,0 +1,8 @@
+# AI Gateway 2.0（Konnect）。名前は .env の AI_GATEWAY_NAME。
+_defaults:
+  kongctl:
+    namespace: a2a-catalog-demo
+ai_gateways:
+  - display_name: !env AI_GATEWAY_NAME
+    name: !env AI_GATEWAY_NAME
+    ref: ai-gateway
